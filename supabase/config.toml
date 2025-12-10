@@ -1,0 +1,23 @@
+[functions.send-notification]
+enabled = true
+verify_jwt = true
+import_map = "./import_map.json"
+entrypoint = "./functions/send-notification/index.ts"
+
+[functions.create-business-and-admin]
+enabled = true
+verify_jwt = false
+import_map = "./import_map.json"
+entrypoint = "./functions/create-business-and-admin/index.ts"
+
+[functions.create-new-user]
+enabled = true
+verify_jwt = true
+import_map = "./import_map.json"
+entrypoint = "./functions/create-new-user/index.ts"
+
+[functions.delete-user]
+enabled = true
+verify_jwt = true
+import_map = "./import_map.json"
+entrypoint = "./functions/delete-user/index.ts"
