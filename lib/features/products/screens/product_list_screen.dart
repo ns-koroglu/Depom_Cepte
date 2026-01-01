@@ -390,7 +390,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
         StreamBuilder<List<ProductModel>>(
           
           stream: currentBranchId != null
-              ? dbService.getProductsStreamByBranch(currentBranchId)
+              ? dbService.getProductsStream(branchId: currentBranchId)
               : dbService.getProductsStream(),
           builder: (context, snapshot) {
             if (snapshot.hasData) {
@@ -421,7 +421,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     
     return StreamBuilder<List<ProductModel>>(
       stream: currentBranchId != null
-          ? dbService.getProductsStreamByBranch(currentBranchId)
+          ? dbService.getProductsStream(branchId: currentBranchId)
           : dbService.getProductsStream(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {

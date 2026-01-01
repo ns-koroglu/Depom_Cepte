@@ -1,9 +1,11 @@
 
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class FcmService {
   final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
@@ -19,8 +21,17 @@ class FcmService {
   );
 
   Future<void> initNotifications() async {
-    
-    await _firebaseMessaging.requestPermission();
+    if (Firebase.apps.isEmpty) {
+      debugPrint("Firebase başlatılamadı, bildirimler devre dışı.");
+      return;
+    }
+
+    try {
+      await _firebaseMessaging.requestPermission();
+    } catch (e) {
+      debugPrint("Bildirim izni istenirken hata: $e");
+      return;
+    }
 
     
     final fcmToken = await _firebaseMessaging.getToken();
@@ -30,11 +41,11 @@ class FcmService {
 
     
     if (fcmToken != null) {
-      await _saveTokenToSupabase(fcmToken);
+      await _saveTokenToFirestore(fcmToken);
     }
 
     
-    _firebaseMessaging.onTokenRefresh.listen(_saveTokenToSupabase);
+    _firebaseMessaging.onTokenRefresh.listen(_saveTokenToFirestore);
 
     
     await _initializeLocalNotifications();
@@ -42,27 +53,25 @@ class FcmService {
     setupForegroundMessageHandler();
   }
 
-  Future<void> _saveTokenToSupabase(String token) async {
-    final supabase = Supabase.instance.client;
-    
-    final userId = supabase.auth.currentUser?.id;
 
-    if (userId == null) {
+  Future<void> _saveTokenToFirestore(String token) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
       debugPrint("Kullanıcı giriş yapmadığı için FCM token kaydedilemedi.");
       return;
     }
 
     try {
-      
-      
-      await supabase.from('user_devices').upsert({
-        'user_id': userId,
+      await FirebaseFirestore.instance.collection('user_devices').doc(user.uid).set({
+        'user_id': user.uid,
         'fcm_token': token,
-        'last_used': DateTime.now().toIso8601String(),
-      });
-      debugPrint("FCM token başarıyla Supabase'e kaydedildi.");
+        'last_used': FieldValue.serverTimestamp(),
+        'platform': defaultTargetPlatform.toString(),
+      }, SetOptions(merge: true));
+      debugPrint("FCM token başarıyla Firestore'a kaydedildi.");
     } catch (e) {
-      debugPrint("Supabase'e FCM token kaydederken hata oluştu: $e");
+      debugPrint("Firestore'a FCM token kaydederken hata oluştu: $e");
     }
   }
 
@@ -71,7 +80,11 @@ class FcmService {
     const iosInit = DarwinInitializationSettings();
     const initSettings =
         InitializationSettings(android: androidInit, iOS: iosInit);
-    await _localNotifications.initialize(initSettings);
+    try {
+      await _localNotifications.initialize(initSettings);
+    } catch (e) {
+      debugPrint("Yerel bildirimler başlatılırken hata: $e");
+    }
   }
 
   void setupInteractedMessageHandler() {

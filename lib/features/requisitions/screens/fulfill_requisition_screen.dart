@@ -151,7 +151,7 @@ class _FulfillRequisitionScreenState extends State<FulfillRequisitionScreen> {
 
         await _dbService.updateRequisition(requisition.id, {
           'status': RequisitionStatus.fulfilled.name,
-          'fulfilled_by_uid': currentUser.id,
+          'fulfilled_by_uid': currentUser.uid,
           'fulfilled_at': DateTime.now().toIso8601String(),
         });
       }

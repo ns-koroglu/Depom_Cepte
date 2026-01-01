@@ -5,7 +5,7 @@ import 'package:depom_cepte/features/registration/screens/registration_shell.dar
 import 'package:depom_cepte/wrapper.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -72,9 +72,11 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    final authService = Provider.of<AuthService>(context, listen: false);
+
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
-        _emailController.text.trim(),
+      await authService.sendPasswordResetEmail(
+        email: _emailController.text.trim(),
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -1,19 +1,22 @@
 name: depom_cepte
 description: "Deponuzu cebinize taşıyan akıllı çözüm ortağınız!"
-publish_to: 'none'
+publish_to: "none"
 
 version: 1.0.1+5
 
 environment:
-  sdk: '>=3.2.3 <4.0.0'
+  sdk: ">=3.2.3 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
 
   firebase_core: ^3.1.1
+  firebase_auth: ^5.1.1
+  cloud_firestore: ^5.0.1
+  cloud_functions: ^5.0.1
+  firebase_storage: ^12.0.1
   firebase_messaging: ^15.0.1
-  supabase_flutter: ^2.8.0
   flutter_local_notifications: ^17.2.3
   uuid: ^4.5.1
 
@@ -84,28 +87,28 @@ flutter_launcher_icons:
   image_path_android: "assets/android/playstore-icon.png"
   image_path_ios: "assets/ios/iTunesArtwork@2x.png"
   min_sdk_android: 21
-  
+
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/android/playstore-icon.png"
 
 flutter_native_splash:
   color: "#1E3A8A"
   color_dark: "#1E3A8A"
-  
+
   image: assets/android/playstore-icon.png
   image_dark: assets/android/playstore-icon.png
-  
+
   fullscreen: true
   android_gravity: center
   ios_content_mode: center
-  
+
   android_12:
     color: "#1E3A8A"
     color_dark: "#1E3A8A"
     image: assets/android/playstore-icon.png
     image_dark: assets/android/playstore-icon.png
     android_gravity: center
-  
+
   web: true
   web_image_mode: center
   web_spash_color: "#3B82F6"

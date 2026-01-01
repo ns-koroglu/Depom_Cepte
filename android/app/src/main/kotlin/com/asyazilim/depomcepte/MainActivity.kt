@@ -1,4 +1,4 @@
-package com.asyazilim.depom_cepte_yeni
+package com.asyazilim.depomcepte
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

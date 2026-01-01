@@ -1,6 +1,7 @@
 
 
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:depom_cepte/core/services/auth_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:depom_cepte/core/providers/user_provider.dart';
@@ -45,17 +46,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final user = Supabase.instance.client.auth.currentUser;
-      if (user == null) {
+      final authService = Provider.of<AuthService>(context, listen: false);
+      if (authService.currentUser == null) {
         throw Exception('Kullanıcı bulunamadı');
       }
 
-      
-      await Supabase.instance.client.auth.updateUser(
-        UserAttributes(password: _newPasswordController.text),
-      );
+      await authService.updateUserPassword(_newPasswordController.text);
 
-      
       final userProvider = Provider.of<UserProvider>(context, listen: false);
       final currentUser = userProvider.user;
       if (currentUser != null) {
@@ -64,7 +61,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           'must_change_password': false,
         });
 
-        
         currentUser.mustChangePassword = false;
         userProvider.setUser(currentUser);
       }
@@ -76,10 +72,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             backgroundColor: Colors.green,
           ),
         );
-        
-        
       }
-    } on AuthException catch (e) {
+    } on FirebaseAuthException catch (e) {
       _showError('Şifre değiştirilemedi: ${e.message}');
     } catch (e) {
       _showError('Bir hata oluştu: $e');

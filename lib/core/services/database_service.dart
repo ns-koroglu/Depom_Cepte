@@ -1,6 +1,5 @@
 
-
-import 'package:depom_cepte/core/config/supabase_config.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:depom_cepte/core/models/category_model.dart';
 import 'package:depom_cepte/core/models/notification_model.dart';
 import 'package:depom_cepte/core/models/product_model.dart';
@@ -8,61 +7,30 @@ import 'package:depom_cepte/core/models/requisition_model.dart';
 import 'package:depom_cepte/core/models/transaction_model.dart';
 import 'package:depom_cepte/core/models/user_model.dart';
 import 'package:depom_cepte/core/models/warehouse_model.dart';
-import 'package:depom_cepte/core/services/supabase_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 class DatabaseService {
-  final SupabaseService _supabaseService = SupabaseService.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  
-
-  Stream<List<UserModel>> getUsersStream() {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.usersTable)
-          .stream(primaryKey: ['uid']);
-
-      return stream.map((listOfMaps) {
-        final users = listOfMaps.map((item) {
-          final userId = item['uid'] as String? ?? '';
-          return UserModel.fromMap(item, userId);
-        }).toList();
-
-        users.sort((a, b) =>
-            (a.name ?? a.email ?? '').compareTo(b.name ?? b.email ?? ''));
-
-        return users;
-      });
-    } catch (e) {
-      debugPrint('Users stream hatası: $e');
-      return Stream.value([]);
+  Stream<List<UserModel>> getUsersStream({String? branchId}) {
+    Query query = _firestore.collection('users');
+    if (branchId != null && branchId.isNotEmpty) {
+      query = query.where('branch_id', isEqualTo: branchId);
     }
-  }
 
-  Stream<List<UserModel>> getUsersStreamByBranch(String branchId) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.usersTable)
-          .stream(primaryKey: ['uid']);
+    return query.snapshots().map((snapshot) {
+      final users = snapshot.docs.map((doc) {
+        return UserModel.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+      }).toList();
 
-      return stream.map((listOfMaps) {
-        final users = listOfMaps
-            .where((item) => item['branch_id'] == branchId)
-            .map((item) {
-          final userId = item['uid'] as String? ?? '';
-          return UserModel.fromMap(item, userId);
-        }).toList();
+      users.sort((a, b) =>
+          (a.name ?? a.email ?? '').compareTo(b.name ?? b.email ?? ''));
 
-        users.sort((a, b) =>
-            (a.name ?? a.email ?? '').compareTo(b.name ?? b.email ?? ''));
-
-        return users;
-      });
-    } catch (e) {
-      debugPrint('Users by branch stream hatası: $e');
-      return Stream.value([]);
-    }
+      return users;
+    });
   }
 
   Stream<List<RequisitionModel>> getRequisitionsStreamByStatus(
@@ -70,232 +38,113 @@ class DatabaseService {
       {String? branchId}) {
     final statusNames = statuses.map((s) => s.name).toList();
 
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.requisitionsTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        var filteredList =
-            listOfMaps.where((item) => statusNames.contains(item['status']));
-
-        
-        if (branchId != null && branchId.isNotEmpty) {
-          filteredList =
-              filteredList.where((item) => item['branch_id'] == branchId);
-        }
-
-        return filteredList
-            .map((item) => RequisitionModel.fromMap(item, item['id']))
-            .toList();
-      });
-    } catch (e) {
-      debugPrint('Requisitions stream hatası: $e');
-      return Stream.value([]);
+    var query = _firestore
+        .collection('requisitions')
+        .where('status', whereIn: statusNames);
+    
+    if (branchId != null && branchId.isNotEmpty) {
+      query = query.where('branch_id', isEqualTo: branchId);
     }
+
+    return query.snapshots().map((snapshot) {
+      return snapshot.docs
+          .map((doc) => RequisitionModel.fromMap(doc.data(), doc.id))
+          .toList();
+    });
   }
 
   Stream<List<ProductModel>> getProductsStream({String? branchId}) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.productsTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        var filteredList = listOfMaps;
-
-        
-        if (branchId != null && branchId.isNotEmpty) {
-          filteredList = filteredList
-              .where((item) => item['branch_id'] == branchId)
-              .toList();
-        }
-
-        return filteredList.map((item) {
-          return ProductModel.fromMap(item, item['id']);
-        }).toList();
-      });
-    } catch (e) {
-      debugPrint('Products stream hatası: $e');
-      return Stream.value([]);
+    Query query = _firestore.collection('products');
+    
+    if (branchId != null && branchId.isNotEmpty) {
+      query = query.where('branch_id', isEqualTo: branchId);
     }
+
+    return query.snapshots().map((snapshot) {
+      return snapshot.docs
+          .map((doc) => ProductModel.fromMap(
+              doc.data() as Map<String, dynamic>, doc.id))
+          .toList();
+    });
   }
 
-  Stream<List<ProductModel>> getProductsStreamByBranch(String branchId) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.productsTable)
-          .stream(primaryKey: ['id']);
 
-      return stream.map((listOfMaps) {
-        final filteredList =
-            listOfMaps.where((item) => item['branch_id'] == branchId).toList();
-
-        return filteredList.map((item) {
-          return ProductModel.fromMap(item, item['id']);
-        }).toList();
-      });
-    } catch (e) {
-      debugPrint('Products by branch stream hatası: $e');
-      return Stream.value([]);
-    }
-  }
 
   Stream<List<CategoryModel>> getCategoriesStream({String? branchId}) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.categoriesTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        
-        return listOfMaps.map((item) {
-          return CategoryModel.fromMap(item, item['id']);
-        }).toList();
-      });
-    } catch (e) {
-      debugPrint('Categories stream hatası: $e');
-      return Stream.value([]);
+    Query query = _firestore.collection('categories');
+    
+    if (branchId != null && branchId.isNotEmpty) {
+      query = query.where('branch_id', isEqualTo: branchId);
     }
-  }
 
-  Stream<List<CategoryModel>> getCategoriesByBranchStream(String branchId) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.categoriesTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        final filteredList =
-            listOfMaps.where((item) => item['branch_id'] == branchId).toList();
-
-        return filteredList.map((item) {
-          return CategoryModel.fromMap(item, item['id']);
-        }).toList();
-      });
-    } catch (e) {
-      debugPrint('Categories by branch stream hatası: $e');
-      return Stream.value([]);
-    }
+    return query.snapshots().map((snapshot) {
+      return snapshot.docs.map((doc) {
+        return CategoryModel.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+      }).toList();
+    });
   }
 
   Stream<ProductModel?> getProductStream(String productId) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.productsTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        final filteredList =
-            listOfMaps.where((item) => item['id'] == productId).toList();
-
-        if (filteredList.isEmpty) return null;
-        return ProductModel.fromMap(
-            filteredList.first, filteredList.first['id']);
-      });
-    } catch (e) {
-      debugPrint('Product stream hatası: $e');
-      return Stream.value(null);
-    }
+    return _firestore
+        .collection('products')
+        .doc(productId)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists) return null;
+      return ProductModel.fromMap(doc.data()!, doc.id);
+    });
   }
 
   Stream<List<NotificationModel>> getUnreadNotificationsStream(
       {String? branchId}) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.notificationsTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        var filteredList = listOfMaps;
-
-        
-        if (branchId != null && branchId.isNotEmpty) {
-          filteredList = filteredList
-              .where((item) => item['branch_id'] == branchId)
-              .toList();
-        }
-
-        final notifications = filteredList.map((item) {
-          return NotificationModel.fromMap(item, item['id']);
-        }).toList();
-
-        return notifications.where((n) => !n.isRead).toList();
-      });
-    } catch (e) {
-      debugPrint('Unread notifications stream hatası: $e');
-      return Stream.value([]);
+    Query query = _firestore.collection('notifications').where('is_read', isEqualTo: false);
+    
+    if (branchId != null && branchId.isNotEmpty) {
+      query = query.where('branch_id', isEqualTo: branchId);
     }
+
+    return query.snapshots().map((snapshot) {
+      return snapshot.docs
+          .map((doc) => NotificationModel.fromMap(
+              doc.data() as Map<String, dynamic>, doc.id))
+          .toList();
+    });
   }
 
   Stream<List<NotificationModel>> getAllNotificationsStream(
       {String? branchId}) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.notificationsTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        var filteredList = listOfMaps;
-
-        
-        if (branchId != null && branchId.isNotEmpty) {
-          filteredList = filteredList
-              .where((item) => item['branch_id'] == branchId)
-              .toList();
-        }
-
-        return filteredList.map((item) {
-          return NotificationModel.fromMap(item, item['id']);
-        }).toList();
-      });
-    } catch (e) {
-      debugPrint('All notifications stream hatası: $e');
-      return Stream.value([]);
+     Query query = _firestore.collection('notifications');
+    
+    if (branchId != null && branchId.isNotEmpty) {
+      query = query.where('branch_id', isEqualTo: branchId);
     }
+    
+    return query.snapshots().map((snapshot) {
+       return snapshot.docs
+          .map((doc) => NotificationModel.fromMap(
+              doc.data() as Map<String, dynamic>, doc.id))
+          .toList();
+    });
   }
 
   Stream<int> getUnreadNotificationsCountStream(String role,
       {String? branchId}) {
-    try {
-      final stream = _supabaseService.client
-          .from(SupabaseConfig.notificationsTable)
-          .stream(primaryKey: ['id']);
-
-      return stream.map((listOfMaps) {
-        var filteredList = listOfMaps;
-
-        
-        if (branchId != null && branchId.isNotEmpty) {
-          filteredList = filteredList
-              .where((item) => item['branch_id'] == branchId)
-              .toList();
-        }
-
-        final notifications = filteredList.map((item) {
-          return NotificationModel.fromMap(item, item['id']);
-        }).toList();
-
-        return notifications
-            .where((n) => !n.isRead && n.targetRole == role)
-            .length;
-      });
-    } catch (e) {
-      debugPrint('Unread notifications count stream hatası: $e');
-      return Stream.value(0);
+    Query query = _firestore
+        .collection('notifications')
+        .where('is_read', isEqualTo: false)
+        .where('target_role', isEqualTo: role);
+    
+    if (branchId != null && branchId.isNotEmpty) {
+      query = query.where('branch_id', isEqualTo: branchId);
     }
-  }
 
-  
+    return query.snapshots().map((snapshot) => snapshot.docs.length);
+  }
 
   Future<UserModel?> getUser(String userId) async {
     try {
-      final data = await _supabaseService.selectSingle(
-        table: SupabaseConfig.usersTable,
-        filter: 'uid',
-        value: userId,
-      );
-      return data != null ? UserModel.fromMap(data, userId) : null;
+      final doc = await _firestore.collection('users').doc(userId).get();
+      return doc.exists ? UserModel.fromMap(doc.data()!, doc.id) : null;
     } catch (e) {
       debugPrint('Kullanıcı getirme hatası: $e');
       return null;
@@ -304,20 +153,15 @@ class DatabaseService {
 
   Future<List<UserModel>> getUsers({String? branchId}) async {
     try {
-      var query =
-          _supabaseService.client.from(SupabaseConfig.usersTable).select();
-
-      
+      Query query = _firestore.collection('users');
       if (branchId != null && branchId.isNotEmpty) {
-        query = query.eq('branch_id', branchId);
+        query = query.where('branch_id', isEqualTo: branchId);
       }
-
-      final data = await query;
-
-      return data.map((item) {
-        final userId = item['uid'] as String? ?? '';
-        return UserModel.fromMap(item, userId);
-      }).toList();
+      final snapshot = await query.get();
+      return snapshot.docs
+          .map((doc) =>
+              UserModel.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+          .toList();
     } catch (e) {
       debugPrint('Kullanıcılar getirme hatası: $e');
       return [];
@@ -325,44 +169,28 @@ class DatabaseService {
   }
 
   Future<List<UserModel>> getUsersByBranch(String branchId) async {
-    try {
-      final data = await _supabaseService.client
-          .from(SupabaseConfig.usersTable)
-          .select()
-          .eq('branch_id', branchId);
-      return data.map((item) {
-        final userId = item['uid'] as String? ?? '';
-        return UserModel.fromMap(item, userId);
-      }).toList();
-    } catch (e) {
-      debugPrint('Şubeye göre kullanıcılar getirme hatası: $e');
-      return [];
-    }
+    return getUsers(branchId: branchId);
   }
 
   Future<List<ProductModel>> getProducts({String? branchId}) async {
     try {
-      
       String? effectiveBranchId = branchId;
       if (effectiveBranchId == null || effectiveBranchId.isEmpty) {
         effectiveBranchId = await _getCurrentUserBranchId();
       }
-
-      debugPrint('🎯 getProducts branchId = $effectiveBranchId');
 
       if (effectiveBranchId == null || effectiveBranchId.isEmpty) {
         debugPrint('❌ Branch ID bulunamadı, ürünler getirilmiyor');
         return [];
       }
 
-      final data = await _supabaseService.client
-          .from(SupabaseConfig.productsTable)
-          .select()
-          .eq('branch_id', effectiveBranchId);
+      final snapshot = await _firestore
+          .collection('products')
+          .where('branch_id', isEqualTo: effectiveBranchId)
+          .get();
 
-      debugPrint('✅ Filtrelenmiş ürün sayısı: ${data.length}');
-      return data
-          .map((item) => ProductModel.fromMap(item, item['id']))
+      return snapshot.docs
+          .map((doc) => ProductModel.fromMap(doc.data(), doc.id))
           .toList();
     } catch (e) {
       debugPrint('❌ Ürünler getirme hatası: $e');
@@ -372,22 +200,16 @@ class DatabaseService {
 
   Future<String?> _getCurrentUserBranchId() async {
     try {
-      final user = _supabaseService.client.auth.currentUser;
+      final user = _auth.currentUser;
       if (user == null) {
         debugPrint('❌ Kullanıcı oturumu bulunamadı');
         return null;
       }
 
-      debugPrint('🔍 Session user id: ${user.id}');
-
-      final data = await _supabaseService.client
-          .from(SupabaseConfig.usersTable)
-          .select('branch_id')
-          .eq('uid', user.id)
-          .single();
-
-      debugPrint('👤 Kullanıcı branch_id: ${data['branch_id']}');
-      return data['branch_id'] as String?;
+      final doc = await _firestore.collection('users').doc(user.uid).get();
+      if (!doc.exists) return null;
+      
+      return doc.data()?['branch_id'] as String?;
     } catch (e) {
       debugPrint('❌ Branch ID alınırken hata: $e');
       return null;
@@ -395,28 +217,13 @@ class DatabaseService {
   }
 
   Future<List<ProductModel>> getProductsByBranch(String branchId) async {
-    try {
-      final data = await _supabaseService.client
-          .from(SupabaseConfig.productsTable)
-          .select()
-          .eq('branch_id', branchId);
-      return data
-          .map((item) => ProductModel.fromMap(item, item['id']))
-          .toList();
-    } catch (e) {
-      debugPrint('Şubeye göre ürünler getirme hatası: $e');
-      return [];
-    }
+    return getProducts(branchId: branchId);
   }
 
   Future<ProductModel?> getProduct(String productId) async {
     try {
-      final data = await _supabaseService.selectSingle(
-        table: SupabaseConfig.productsTable,
-        filter: 'id',
-        value: productId,
-      );
-      return data != null ? ProductModel.fromMap(data, productId) : null;
+      final doc = await _firestore.collection('products').doc(productId).get();
+      return doc.exists ? ProductModel.fromMap(doc.data()!, doc.id) : null;
     } catch (e) {
       debugPrint('Ürün getirme hatası: $e');
       return null;
@@ -426,20 +233,15 @@ class DatabaseService {
   Future<ProductModel?> getProductsByBarcode(String barcode,
       {String? branchId}) async {
     try {
-      var query = _supabaseService.client
-          .from(SupabaseConfig.productsTable)
-          .select()
-          .eq('barcode', barcode);
-
-      
+      Query query = _firestore.collection('products').where('barcode', isEqualTo: barcode);
       if (branchId != null && branchId.isNotEmpty) {
-        query = query.eq('branch_id', branchId);
+        query = query.where('branch_id', isEqualTo: branchId);
       }
-
-      final data = await query;
-
-      if (data.isEmpty) return null;
-      return ProductModel.fromMap(data.first, data.first['id']);
+      
+      final snapshot = await query.limit(1).get();
+      if (snapshot.docs.isEmpty) return null;
+      
+      return ProductModel.fromMap(snapshot.docs.first.data() as Map<String, dynamic>, snapshot.docs.first.id);
     } catch (e) {
       debugPrint('Barkod ile ürün getirme hatası: $e');
       return null;
@@ -448,14 +250,16 @@ class DatabaseService {
 
   Future<List<CategoryModel>> getCategories({String? branchId}) async {
     try {
-      
-      final data = await _supabaseService.client
-          .from(SupabaseConfig.categoriesTable)
-          .select();
-
-      return data
-          .map((item) => CategoryModel.fromMap(item, item['id']))
+      final snapshot = await _firestore.collection('categories').get();
+      // Client side filtering to match generic fetch or if 'branchId' param used
+      var categories = snapshot.docs
+          .map((doc) => CategoryModel.fromMap(doc.data(), doc.id))
           .toList();
+          
+      if (branchId != null && branchId.isNotEmpty) {
+        categories = categories.where((c) => c.branchId == branchId).toList();
+      }
+      return categories;
     } catch (e) {
       debugPrint('Kategoriler getirme hatası: $e');
       return [];
@@ -464,12 +268,13 @@ class DatabaseService {
 
   Future<List<CategoryModel>> getCategoriesByBranch(String branchId) async {
     try {
-      final data = await _supabaseService.client
-          .from(SupabaseConfig.categoriesTable)
-          .select()
-          .eq('branch_id', branchId);
-      return data
-          .map((item) => CategoryModel.fromMap(item, item['id']))
+      final snapshot = await _firestore
+          .collection('categories')
+          .where('branch_id', isEqualTo: branchId)
+          .get();
+          
+      return snapshot.docs
+          .map((doc) => CategoryModel.fromMap(doc.data(), doc.id))
           .toList();
     } catch (e) {
       debugPrint('Şubeye göre kategoriler getirme hatası: $e');
@@ -479,18 +284,16 @@ class DatabaseService {
 
   Future<List<WarehouseModel>> getWarehouses({String? branchId}) async {
     try {
-      var query =
-          _supabaseService.client.from(SupabaseConfig.warehousesTable).select();
-
+      Query query = _firestore.collection('warehouses'); // Assuming table name
+      // Note: original code used SupabaseConfig.warehousesTable
       
       if (branchId != null && branchId.isNotEmpty) {
-        query = query.eq('branch_id', branchId);
+        query = query.where('branch_id', isEqualTo: branchId);
       }
-
-      final data = await query;
-
-      return data
-          .map((item) => WarehouseModel.fromMap(item, item['id']))
+      
+      final snapshot = await query.get();
+      return snapshot.docs
+          .map((doc) => WarehouseModel.fromMap(doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       debugPrint('Depolar getirme hatası: $e');
@@ -499,20 +302,16 @@ class DatabaseService {
   }
 
   Future<List<TransactionModel>> getTransactions({String? branchId}) async {
-    try {
-      var query = _supabaseService.client
-          .from(SupabaseConfig.transactionsTable)
-          .select();
-
+     try {
+      Query query = _firestore.collection('transactions');
       
       if (branchId != null && branchId.isNotEmpty) {
-        query = query.eq('branch_id', branchId);
+        query = query.where('branch_id', isEqualTo: branchId);
       }
-
-      final data = await query;
-
-      return data
-          .map((item) => TransactionModel.fromMap(item, item['id']))
+      
+      final snapshot = await query.get();
+      return snapshot.docs
+          .map((doc) => TransactionModel.fromMap(doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       debugPrint('İşlemler getirme hatası: $e');
@@ -542,20 +341,17 @@ class DatabaseService {
   Future<List<RequisitionModel>> getPendingRequisitions(
       {String? branchId}) async {
     try {
-      var query = _supabaseService.client
-          .from(SupabaseConfig.requisitionsTable)
-          .select()
-          .eq('status', RequisitionStatus.pending.name);
-
-      
+      Query query = _firestore.collection('requisitions')
+          .where('status', isEqualTo: RequisitionStatus.pending.name);
+          
       if (branchId != null && branchId.isNotEmpty) {
-        query = query.eq('branch_id', branchId);
+        query = query.where('branch_id', isEqualTo: branchId);
       }
+      
+      final snapshot = await query.get();
 
-      final data = await query;
-
-      return data
-          .map((item) => RequisitionModel.fromMap(item, item['id']))
+      return snapshot.docs
+          .map((doc) => RequisitionModel.fromMap(doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       debugPrint('Bekleyen talepler getirme hatası: $e');
@@ -566,28 +362,23 @@ class DatabaseService {
   Future<List<RequisitionModel>> getCompletedRequisitions(
       {String? branchId}) async {
     try {
-      
-      String? effectiveBranchId = branchId;
+       String? effectiveBranchId = branchId;
       if (effectiveBranchId == null || effectiveBranchId.isEmpty) {
         effectiveBranchId = await _getCurrentUserBranchId();
       }
-
-      debugPrint('🎯 getCompletedRequisitions branchId = $effectiveBranchId');
 
       if (effectiveBranchId == null || effectiveBranchId.isEmpty) {
         debugPrint('❌ Branch ID bulunamadı, talepler getirilmiyor');
         return [];
       }
+      
+      final snapshot = await _firestore.collection('requisitions')
+          .where('status', isEqualTo: RequisitionStatus.fulfilled.name)
+          .where('branch_id', isEqualTo: effectiveBranchId)
+          .get();
 
-      final data = await _supabaseService.client
-          .from(SupabaseConfig.requisitionsTable)
-          .select()
-          .eq('status', RequisitionStatus.fulfilled.name)
-          .eq('branch_id', effectiveBranchId);
-
-      debugPrint('✅ Filtrelenmiş talep sayısı: ${data.length}');
-      return data
-          .map((item) => RequisitionModel.fromMap(item, item['id']))
+      return snapshot.docs
+          .map((doc) => RequisitionModel.fromMap(doc.data(), doc.id))
           .toList();
     } catch (e) {
       debugPrint('❌ Tamamlanan talepler getirme hatası: $e');
@@ -597,14 +388,8 @@ class DatabaseService {
 
   Future<RequisitionModel?> getRequisitionById(String requisitionId) async {
     try {
-      final data = await _supabaseService.selectSingle(
-        table: SupabaseConfig.requisitionsTable,
-        filter: 'id',
-        value: requisitionId,
-      );
-      return data != null
-          ? RequisitionModel.fromMap(data, requisitionId)
-          : null;
+      final doc = await _firestore.collection('requisitions').doc(requisitionId).get();
+      return doc.exists ? RequisitionModel.fromMap(doc.data()!, doc.id) : null;
     } catch (e) {
       debugPrint('Tekil talep getirme hatası: $e');
       return null;
@@ -614,20 +399,17 @@ class DatabaseService {
   Future<List<TransactionModel>> getConsumptionTransactions(
       {String? branchId}) async {
     try {
-      var query = _supabaseService.client
-          .from(SupabaseConfig.transactionsTable)
-          .select()
-          .eq('type', TransactionType.cikis.name);
-
-      
+      Query query = _firestore.collection('transactions')
+          .where('type', isEqualTo: TransactionType.cikis.name);
+          
       if (branchId != null && branchId.isNotEmpty) {
-        query = query.eq('branch_id', branchId);
+        query = query.where('branch_id', isEqualTo: branchId);
       }
+      
+      final snapshot = await query.get();
 
-      final data = await query;
-
-      return data
-          .map((item) => TransactionModel.fromMap(item, item['id']))
+      return snapshot.docs
+          .map((doc) => TransactionModel.fromMap(doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       debugPrint('Tüketim işlemleri getirme hatası: $e');
@@ -638,20 +420,17 @@ class DatabaseService {
   Future<List<TransactionModel>> getTransactionsForProduct(String productId,
       {String? branchId}) async {
     try {
-      var query = _supabaseService.client
-          .from(SupabaseConfig.transactionsTable)
-          .select()
-          .eq('product_id', productId);
-
-      
+      Query query = _firestore.collection('transactions')
+          .where('product_id', isEqualTo: productId);
+          
       if (branchId != null && branchId.isNotEmpty) {
-        query = query.eq('branch_id', branchId);
+        query = query.where('branch_id', isEqualTo: branchId);
       }
+      
+      final snapshot = await query.get();
 
-      final data = await query;
-
-      return data
-          .map((item) => TransactionModel.fromMap(item, item['id']))
+      return snapshot.docs
+          .map((doc) => TransactionModel.fromMap(doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       debugPrint('Ürün işlemleri getirme hatası: $e');
@@ -661,10 +440,9 @@ class DatabaseService {
 
   Future<List<WarehouseModel>> getBranches() async {
     try {
-      final data =
-          await _supabaseService.select(table: SupabaseConfig.branchesTable);
-      return data
-          .map((item) => WarehouseModel.fromMap(item, item['id']))
+      final snapshot = await _firestore.collection('branches').get();
+      return snapshot.docs
+          .map((doc) => WarehouseModel.fromMap(doc.data(), doc.id))
           .toList();
     } catch (e) {
       debugPrint('Şubeler getirme hatası: $e');
@@ -672,17 +450,10 @@ class DatabaseService {
     }
   }
 
-  
-
-  Future<Map<String, dynamic>?> updateUser(
+  Future<void> updateUser(
       String userId, Map<String, dynamic> data) async {
     try {
-      return await _supabaseService.update(
-        table: SupabaseConfig.usersTable,
-        data: data,
-        filter: 'uid',
-        value: userId,
-      );
+      await _firestore.collection('users').doc(userId).update(data);
     } catch (e) {
       debugPrint('Kullanıcı güncelleme hatası: $e');
       rethrow;
@@ -694,80 +465,66 @@ class DatabaseService {
     final notificationData = notification.toMap();
     notificationData['target_role'] = targetRole;
 
-    await _supabaseService.insert(
-        table: SupabaseConfig.notificationsTable, data: notificationData);
+    await _firestore.collection('notifications').add(notificationData);
   }
 
   Future<void> createNotification(NotificationModel notification) async {
-    await _supabaseService.insert(
-        table: SupabaseConfig.notificationsTable, data: notification.toMap());
+    await _firestore.collection('notifications').add(notification.toMap());
   }
 
   Future<void> addProduct(ProductModel product) async {
-    await _supabaseService.insert(
-        table: SupabaseConfig.productsTable, data: product.toMap());
+    await _firestore.collection('products').add(product.toMap());
   }
 
   Future<void> updateProduct(
       String productId, Map<String, dynamic> data) async {
-    await _supabaseService.update(
-        table: SupabaseConfig.productsTable,
-        data: data,
-        filter: 'id',
-        value: productId);
+    await _firestore.collection('products').doc(productId).update(data);
   }
 
   Future<void> deleteProduct(String productId) async {
-    await _supabaseService.delete(
-        table: SupabaseConfig.productsTable, filter: 'id', value: productId);
+    await _firestore.collection('products').doc(productId).delete();
   }
 
   Future<void> deleteProductsInBatch(List<String> productIds) async {
+    final batch = _firestore.batch();
     for (String id in productIds) {
-      await deleteProduct(id);
+      batch.delete(_firestore.collection('products').doc(id));
     }
+    await batch.commit();
   }
 
   Future<CategoryModel> addCategory(CategoryModel category) async {
-    
     if (category.branchId.isEmpty) {
       throw Exception('Kategori eklemek için branch_id zorunludur');
     }
-
-    final insertedData = await _supabaseService.insert(
-        table: SupabaseConfig.categoriesTable, data: category.toMap());
-    return CategoryModel.fromMap(insertedData, insertedData['id']);
+    final docRef = await _firestore.collection('categories').add(category.toMap());
+    final doc = await docRef.get();
+    return CategoryModel.fromMap(doc.data()!, doc.id);
   }
 
   Future<void> updateCategory(
       String categoryId, Map<String, dynamic> data) async {
-    await _supabaseService.update(
-        table: SupabaseConfig.categoriesTable,
-        data: data,
-        filter: 'id',
-        value: categoryId);
+    await _firestore.collection('categories').doc(categoryId).update(data);
   }
 
   Future<void> fixNullBranchIds(String defaultBranchId) async {
     try {
+      final categoriesSnapshot = await _firestore.collection('categories').get();
       
-      final categories = await getCategories();
-
+      final batch = _firestore.batch();
+      int count = 0;
       
-      final categoriesToUpdate =
-          categories.where((category) => category.branchId.isEmpty).toList();
-
-      
-      for (final category in categoriesToUpdate) {
-        await _supabaseService.update(
-          table: SupabaseConfig.categoriesTable,
-          data: {'branch_id': defaultBranchId},
-          filter: 'id',
-          value: category.id,
-        );
+      for (var doc in categoriesSnapshot.docs) {
+        if (!doc.data().containsKey('branch_id') || doc.data()['branch_id'] == null || doc.data()['branch_id'] == '') {
+             batch.update(doc.reference, {'branch_id': defaultBranchId});
+             count++;
+        }
       }
 
-      debugPrint('${categoriesToUpdate.length} adet kategori güncellendi');
+      if (count > 0) {
+        await batch.commit();
+      }
+      debugPrint('$count adet kategori güncellendi');
     } catch (e) {
       debugPrint('Null branch_id düzeltme hatası: $e');
       rethrow;
@@ -800,106 +557,16 @@ class DatabaseService {
     );
     await createNotification(notification);
   }
-
   Future<void> markNotificationsAsRead(List<String> notificationIds) async {
-    for (String id in notificationIds) {
-      await _supabaseService.update(
-          table: SupabaseConfig.notificationsTable,
-          data: {'is_read': true},
-          filter: 'id',
-          value: id);
+    final batch = _firestore.batch();
+    for (var id in notificationIds) {
+      batch.update(_firestore.collection('notifications').doc(id), {'is_read': true});
     }
+    await batch.commit();
   }
 
   Future<void> updateRequisition(
       String requisitionId, Map<String, dynamic> data) async {
-    await _supabaseService.update(
-        table: SupabaseConfig.requisitionsTable,
-        data: data,
-        filter: 'id',
-        value: requisitionId);
-  }
-
-  Future<void> addRequisition(RequisitionModel requisition) async {
-    try {
-      
-      final insertData = {
-        'product_id': requisition.productId,
-        'product_name': requisition.productName,
-        'requested_quantity': requisition.requestedQuantity,
-        'requested_by_uid': requisition.requestedByUid,
-        'created_at': requisition.createdAt.toIso8601String(),
-        'status': requisition.status.name,
-        'branch_id': requisition.branchId, 
-      };
-
-      final response = await _supabaseService.client
-          .from(SupabaseConfig.requisitionsTable)
-          .insert(insertData)
-          .select()
-          .single();
-
-      debugPrint('Requisition inserted: $response');
-
-      
-      await _createRequisitionNotification(requisition);
-    } catch (e) {
-      debugPrint('Requisition insert error: $e');
-      rethrow;
-    }
-  }
-
-  Future<void> _createRequisitionNotification(
-      RequisitionModel requisition) async {
-    try {
-      final notification = NotificationModel(
-        id: const Uuid().v4(),
-        title: 'Yeni Malzeme İsteği',
-        body:
-            '${requisition.productName} için ${requisition.requestedQuantity} adet istek geldi',
-        type: 'requisition',
-        targetRole: 'depo',
-        isRead: false,
-        branchId: requisition.branchId, 
-        data: {
-          'requisition_id': requisition.id,
-          'product_id': requisition.productId,
-          'product_name': requisition.productName,
-          'requested_quantity': requisition.requestedQuantity,
-          'requested_by': requisition.requestedByUid,
-        },
-        createdAt: DateTime.now(),
-      );
-
-      await createNotification(notification);
-
-      
-      await _sendPushNotification(notification.toMap());
-    } catch (e) {
-      debugPrint('Notification error: $e');
-    }
-  }
-
-  Future<void> _sendPushNotification(
-      Map<String, dynamic> notificationData) async {
-    try {
-      final response = await _supabaseService.client.functions.invoke(
-        'send-notification',
-        body: notificationData,
-      );
-      debugPrint('Push notification sent: ${response.data}');
-    } catch (e) {
-      debugPrint('Push notification error: $e');
-    }
-  }
-
-  Future<void> addStockTransaction(TransactionModel transaction) async {
-    await _supabaseService.insert(
-        table: SupabaseConfig.transactionsTable, data: transaction.toMap());
-  }
-
-  Future<void> createBranch(WarehouseModel branch) async {
-    await _supabaseService.insert(
-        table: SupabaseConfig.branchesTable, data: branch.toMap());
+    await _firestore.collection('requisitions').doc(requisitionId).update(data);
   }
 }

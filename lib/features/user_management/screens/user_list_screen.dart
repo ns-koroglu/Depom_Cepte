@@ -5,7 +5,7 @@ import 'package:depom_cepte/core/providers/user_provider.dart';
 import 'package:depom_cepte/core/services/database_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 class UserListScreen extends StatefulWidget {
   const UserListScreen({super.key});
@@ -71,27 +71,19 @@ class _UserListScreenState extends State<UserListScreen> {
 
     if (confirmed == true && context.mounted) {
       final scaffoldMessenger = ScaffoldMessenger.of(context);
+      final scaffoldMessenger = ScaffoldMessenger.of(context);
       try {
-        final currentSession = Supabase.instance.client.auth.currentSession;
-        if (currentSession == null) {
+        final currentUser = Provider.of<UserProvider>(context, listen: false).user;
+        if (currentUser == null) {
           throw Exception('Oturum bulunamadı. Lütfen tekrar giriş yapın.');
         }
 
-        final accessToken = currentSession.accessToken;
-
-        final response = await Supabase.instance.client.functions.invoke(
-          'delete-user',
-          body: {'userIdToDelete': userToDelete.uid},
-          headers: {
-            'Authorization': 'Bearer $accessToken',
-            'Content-Type': 'application/json',
-          },
+        final result = await FirebaseFunctions.instance.httpsCallable('deleteUser').call(
+          {'userIdToDelete': userToDelete.uid},
         );
 
-        if (response.status != 200) {
-          final errorMessage =
-              response.data?['error'] ?? 'Bilinmeyen sunucu hatası';
-          throw Exception(errorMessage);
+        if (result.data is Map && result.data['error'] != null) {
+           throw Exception(result.data['error']);
         }
 
         scaffoldMessenger.showSnackBar(const SnackBar(
@@ -105,7 +97,7 @@ class _UserListScreenState extends State<UserListScreen> {
           content: Text('Hata: ${e.toString()}'),
           backgroundColor: Colors.red,
         ));
-        print('Delete user error: $e');
+        debugPrint('Delete user error: $e');
       }
     }
   }
@@ -126,7 +118,7 @@ class _UserListScreenState extends State<UserListScreen> {
           return StreamBuilder<List<UserModel>>(
             
             stream: currentBranchId != null
-                ? dbService.getUsersStreamByBranch(currentBranchId)
+                ? dbService.getUsersStream(branchId: currentBranchId)
                 : dbService.getUsersStream(),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
@@ -382,65 +374,35 @@ class _UserListScreenState extends State<UserListScreen> {
                                         final scaffoldMessenger =
                                             ScaffoldMessenger.of(context);
                                         try {
-                                          final currentSession = Supabase
-                                              .instance
-                                              .client
-                                              .auth
-                                              .currentSession;
-                                          if (currentSession == null) {
-                                            throw Exception(
-                                                'Oturum bulunamadı. Lütfen tekrar giriş yapın.');
-                                          }
-
-                                          final accessToken =
-                                              currentSession.accessToken;
-
-                                          final response = await Supabase
-                                              .instance.client.functions
-                                              .invoke(
-                                            'create-new-user',
-                                            body: {
-                                              'email':
-                                                  emailController.text.trim(),
-                                              'password': passwordController
-                                                  .text
-                                                  .trim(),
-                                              'name':
-                                                  nameController.text.trim(),
+                                          final result = await FirebaseFunctions.instance.httpsCallable('createNewUser').call(
+                                            {
+                                              'email': emailController.text.trim(),
+                                              'password': passwordController.text.trim(),
+                                              'name': nameController.text.trim(),
                                               'role': selectedRole.name,
                                               'branchId': branchId,
                                             },
-                                            headers: {
-                                              'Authorization':
-                                                  'Bearer $accessToken',
-                                              'Content-Type':
-                                                  'application/json',
-                                            },
                                           );
-                                          if (response.status != 200) {
-                                            throw Exception(
-                                                response.data['error'] ??
-                                                    'Bilinmeyen sunucu hatası');
+                                          
+                                          if (result.data is Map && result.data['error'] != null) {
+                                            throw Exception(result.data['error']);
                                           }
+                                          
                                           Navigator.pop(dialogContext);
-                                          scaffoldMessenger
-                                              .showSnackBar(const SnackBar(
-                                            content: Text(
-                                                'Kullanıcı başarıyla eklendi!'),
+                                          scaffoldMessenger.showSnackBar(const SnackBar(
+                                            content: Text('Kullanıcı başarıyla eklendi!'),
                                             backgroundColor: Colors.green,
                                           ));
 
                                           _refreshStream();
                                         } catch (e) {
-                                          scaffoldMessenger
-                                              .showSnackBar(SnackBar(
+                                          scaffoldMessenger.showSnackBar(SnackBar(
                                             content: Text('Hata: $e'),
                                             backgroundColor: Colors.red,
                                           ));
                                         } finally {
                                           if (dialogContext.mounted) {
-                                            setDialogState(
-                                                () => isLoading = false);
+                                            setDialogState(() => isLoading = false);
                                           }
                                         }
                                       }

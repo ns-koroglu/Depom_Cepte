@@ -1,7 +1,7 @@
 
 
 import 'package:depom_cepte/core/models/user_model.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:depom_cepte/core/services/database_service.dart';
 import 'package:flutter/foundation.dart';
 
@@ -14,9 +14,9 @@ class UserProvider with ChangeNotifier {
   Future<void> loadUser(User authUser) async {
     try {
       
-      if (_user != null && _user!.uid == authUser.id) return;
+      if (_user != null && _user!.uid == authUser.uid) return;
 
-      final userData = await _dbService.getUser(authUser.id);
+      final userData = await _dbService.getUser(authUser.uid);
       if (userData != null) {
         _user = userData;
         notifyListeners();

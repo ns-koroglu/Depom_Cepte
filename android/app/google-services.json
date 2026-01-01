@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "959460246870",
+    "project_id": "depom-cepte-mobil",
+    "storage_bucket": "depom-cepte-mobil.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:959460246870:android:f9db8468f0aed7f34782f7",
+        "android_client_info": {
+          "package_name": "com.asyazilim.depomcepte"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCrIDohGrvxFu5YvGUCc5XCGbLa786Iego"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

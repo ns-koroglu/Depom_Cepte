@@ -7,7 +7,7 @@ import 'package:depom_cepte/features/registration/screens/step2_plan_selection_s
 import 'package:depom_cepte/features/registration/screens/step4_admin_creation_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 class RegistrationShell extends StatelessWidget {
   const RegistrationShell({super.key});
@@ -62,9 +62,8 @@ class _RegistrationShellViewState extends State<_RegistrationShellView> {
 
     try {
       
-      final response = await Supabase.instance.client.functions.invoke(
-        'create-business-and-admin', 
-        body: {
+      final result = await FirebaseFunctions.instance.httpsCallable('createBusinessAndAdmin').call(
+        {
           'branchName': provider.branchName,
           'contactPhone': provider.contactPhone,
           'address': provider.address,
@@ -75,14 +74,11 @@ class _RegistrationShellViewState extends State<_RegistrationShellView> {
       );
 
       
-      if (response.status != 200) {
-        
-        final responseBody = response.data as Map<String, dynamic>;
-        throw Exception(
-            'Sunucu hatası: ${responseBody['error'] ?? 'Bilinmeyen bir hata oluştu.'}');
+      if (result.data is Map && result.data['error'] != null) {
+        throw Exception(result.data['error']);
       }
 
-      debugPrint('Edge Function başarıyla çalıştı: ${response.data}');
+      debugPrint('Cloud Function başarıyla çalıştı: ${result.data}');
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -97,7 +93,7 @@ class _RegistrationShellViewState extends State<_RegistrationShellView> {
         );
       }
     } catch (e) {
-      debugPrint('Kurulum hatası (Edge Function): $e');
+      debugPrint('Kurulum hatası (Cloud Function): $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

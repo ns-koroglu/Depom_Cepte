@@ -1,19 +1,17 @@
-
-
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class AuthService {
-  final GoTrueClient _auth = Supabase.instance.client.auth;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  Stream<AuthState> get authStateChanges => _auth.onAuthStateChange;
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
 
   User? get currentUser => _auth.currentUser;
 
-  Future<AuthResponse> signInWithEmailAndPassword({
+  Future<UserCredential> signInWithEmailAndPassword({
     required String email,
     required String password,
   }) async {
-    return await _auth.signInWithPassword(
+    return await _auth.signInWithEmailAndPassword(
       email: email,
       password: password,
     );
@@ -24,27 +22,22 @@ class AuthService {
   }
 
   Future<void> sendPasswordResetEmail({required String email}) async {
-    await _auth.resetPasswordForEmail(email);
+    await _auth.sendPasswordResetEmail(email: email);
   }
 
   Future<void> updateUserPassword(String newPassword) async {
-    await _auth.updateUser(
-      UserAttributes(password: newPassword),
-    );
+    if (_auth.currentUser != null) {
+      await _auth.currentUser!.updatePassword(newPassword);
+    }
   }
 
-  
-  Future<AuthResponse> signUpUser({
+  Future<UserCredential> signUpUser({
     required String email,
     required String password,
   }) async {
-    return await _auth.signUp(
+    return await _auth.createUserWithEmailAndPassword(
       email: email,
       password: password,
     );
   }
-
-  
-  
-  
 }

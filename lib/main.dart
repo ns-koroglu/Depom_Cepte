@@ -1,15 +1,15 @@
 
 
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:depom_cepte/core/services/fcm_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:depom_cepte/core/config/supabase_config.dart';
 import 'package:depom_cepte/core/models/category_model.dart';
 import 'package:depom_cepte/core/models/notification_model.dart';
 import 'package:depom_cepte/core/models/product_model.dart';
@@ -32,14 +32,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('tr_TR', null);
 
-  await Supabase.initialize(
-    url: SupabaseConfig.url,
-    anonKey: SupabaseConfig.anonKey,
-  );
-
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    debugPrint("Firebase başlatılamadı: $e");
+    // Firebase olmadan devam et
+  }
   await Hive.initFlutter();
   Hive.registerAdapter(UserModelAdapter());
   Hive.registerAdapter(ProductModelAdapter());
@@ -63,15 +63,16 @@ Future<void> main() async {
 }
 
 void _listenForAuthChanges() {
-  Supabase.instance.client.auth.onAuthStateChange.listen((data) {
-    final session = data.session;
-    if (session != null) {
-      debugPrint("Kullanıcı doğrulandı, bildirimler başlatılıyor...");
-      FcmService().initNotifications();
-    } else {
-      debugPrint("Kullanıcı oturumu kapattı.");
-    }
-  });
+  if (Firebase.apps.isNotEmpty) {
+    FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user != null) {
+        debugPrint("Kullanıcı doğrulandı, bildirimler başlatılıyor...");
+        FcmService().initNotifications();
+      } else {
+        debugPrint("Kullanıcı oturumu kapattı.");
+      }
+    });
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -93,9 +94,12 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         Provider<StockRepository>.value(value: stockRepository),
         StreamProvider<User?>.value(
-          value: Supabase.instance.client.auth.onAuthStateChange
-              .map((data) => data.session?.user),
-          initialData: Supabase.instance.client.auth.currentUser,
+          value: Firebase.apps.isNotEmpty 
+              ? FirebaseAuth.instance.authStateChanges()
+              : const Stream.empty(),
+          initialData: Firebase.apps.isNotEmpty 
+              ? FirebaseAuth.instance.currentUser 
+              : null,
         ),
       ],
       child: Consumer<ThemeProvider>(

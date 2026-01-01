@@ -1,8 +1,8 @@
-
-
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:depom_cepte/core/models/product_model.dart';
 import 'package:depom_cepte/core/models/requisition_model.dart';
@@ -11,13 +11,16 @@ import 'package:depom_cepte/core/models/transaction_model.dart';
 class StockRepository {
   StockRepository();
 
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFunctions _functions = FirebaseFunctions.instance;
+
   Future<void> createRequisition({
     required ProductModel product,
     required int quantity,
     required BuildContext context,
   }) async {
-    final supabase = Supabase.instance.client;
-    final currentUser = supabase.auth.currentUser;
+    final currentUser = _auth.currentUser;
 
     if (currentUser == null) {
       if (context.mounted) {
@@ -30,15 +33,15 @@ class StockRepository {
     }
 
     try {
-      final userProfileResponse = await supabase
-          .from('users')
-          .select('full_name, branch_id')
-          .eq('id', currentUser.id)
-          .single();
+      final userDoc = await _firestore.collection('users').doc(currentUser.uid).get();
+      
+      if (!userDoc.exists) {
+        throw Exception('Kullanıcı profili bulunamadı');
+      }
 
-      final userName =
-          userProfileResponse['full_name'] as String? ?? 'Bilinmeyen Kullanıcı';
-      final branchId = userProfileResponse['branch_id'] as String? ?? '';
+      final userData = userDoc.data()!;
+      final userName = userData['full_name'] as String? ?? 'Bilinmeyen Kullanıcı';
+      final branchId = userData['branch_id'] as String? ?? '';
 
       if (branchId.isEmpty) {
         throw Exception('Kullanıcının şube bilgisi bulunamadı');
@@ -50,13 +53,17 @@ class StockRepository {
         productId: product.id,
         productName: product.name,
         requestedQuantity: quantity.toDouble(),
-        requestedByUid: currentUser.id,
+        requestedByUid: currentUser.uid,
         createdAt: DateTime.now(),
         status: RequisitionStatus.pending,
         requestedByName: userName,
         branchId: branchId, 
       );
 
+      // Using camelCase for Firestore keys to match Flutter standard mostly, 
+      // but keeping snake_case if existing data structure requires it.
+      // Assuming new data structure since "Migrate" covers new data.
+      // Let's stick to snake_case to match previous Supabase structure for consistency in logic if any other code reads it via map.
       final requisitionMap = {
         'id': requisitionData.id,
         'product_id': requisitionData.productId,
@@ -69,7 +76,7 @@ class StockRepository {
         'branch_id': requisitionData.branchId, 
       };
 
-      await supabase.from('requisitions').insert(requisitionMap);
+      await _firestore.collection('requisitions').doc(requisitionId).set(requisitionMap);
       debugPrint('Requisition inserted: ${jsonEncode(requisitionMap)}');
 
       final notificationData = {
@@ -81,30 +88,23 @@ class StockRepository {
         'data': {
           'product_id': product.id,
           'product_name': product.name,
-          'requested_by': currentUser.id,
+          'requested_by': currentUser.uid,
           'requisition_id': requisitionId,
           'requested_quantity': quantity,
           'branch_id': branchId,
         },
       };
 
-      final response = await supabase.functions.invoke(
-        'send-notification',
-        body: notificationData,
-      );
-
-      if (response.status == 200) {
-        debugPrint(
-            'Push notification sent successfully: ${jsonEncode(response.data)}');
-      } else {
-        
-        final errorBody = response.data;
-        debugPrint(
-            'Failed to send push notification. Status: ${response.status}, Body: $errorBody');
-        throw Exception('Failed to send push notification: $errorBody');
+      try {
+        final result = await _functions.httpsCallable('sendNotification').call(notificationData);
+        debugPrint('Push notification sent successfully: ${result.data}');
+      } catch (funcError) {
+        debugPrint('Failed to send push notification via Functions: $funcError');
+        // Don't throw here, requisition is already created.
       }
+
     } catch (e) {
-      debugPrint('❌ İstek oluşturma ve bildirim hatası: $e');
+      debugPrint('❌ İstek oluşturma hatası: $e');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Hata: ${e.toString()}')),
@@ -121,8 +121,7 @@ class StockRepository {
     String? notes,
     required BuildContext context,
   }) async {
-    final supabase = Supabase.instance.client;
-    final currentUser = supabase.auth.currentUser;
+    final currentUser = _auth.currentUser;
 
     if (currentUser == null) {
       if (context.mounted) {
@@ -135,45 +134,51 @@ class StockRepository {
     }
 
     try {
-      final productResponse = await supabase
-          .from('products')
-          .select('warehouse_stock, counter_stock')
-          .eq('id', product.id)
-          .single();
+      await _firestore.runTransaction((transaction) async {
+        final productRef = _firestore.collection('products').doc(product.id);
+        final productDoc = await transaction.get(productRef);
 
-      final currentWarehouseStock =
-          (productResponse['warehouse_stock'] as num).toDouble();
-      final currentCounterStock =
-          (productResponse['counter_stock'] as num).toDouble();
+        if (!productDoc.exists) {
+            throw Exception("Ürün bulunamadı!");
+        }
 
-      double newStockQuantity;
-      Map<String, dynamic> stockUpdate;
+        final productData = productDoc.data()!;
+        final currentWarehouseStock = (productData['warehouse_stock'] as num?)?.toDouble() ?? 0.0;
+        final currentCounterStock = (productData['counter_stock'] as num?)?.toDouble() ?? 0.0;
 
-      if (warehouseId == 'warehouse') {
-        newStockQuantity = currentWarehouseStock + quantityChange;
-        stockUpdate = {'warehouse_stock': newStockQuantity};
-      } else if (warehouseId == 'counter') {
-        newStockQuantity = currentCounterStock + quantityChange;
-        stockUpdate = {'counter_stock': newStockQuantity};
-      } else {
-        throw Exception("Geçersiz depo ID: $warehouseId");
-      }
+        double newStockQuantity;
+        Map<String, dynamic> stockUpdate = {};
 
-      final transaction = TransactionModel(
-        id: const Uuid().v4(),
-        productId: product.id,
-        quantityChange: quantityChange,
-        newStockQuantity: newStockQuantity,
-        timestamp: DateTime.now(),
-        userId: currentUser.id,
-        type: type,
-        notes: notes,
-        warehouseId: warehouseId,
-      );
+        if (warehouseId == 'warehouse') {
+          newStockQuantity = currentWarehouseStock + quantityChange;
+          stockUpdate['warehouse_stock'] = newStockQuantity;
+        } else if (warehouseId == 'counter') {
+          newStockQuantity = currentCounterStock + quantityChange;
+          stockUpdate['counter_stock'] = newStockQuantity;
+        } else {
+          throw Exception("Geçersiz depo ID: $warehouseId");
+        }
+        
+        // Update product stock
+        transaction.update(productRef, stockUpdate);
 
-      await supabase.from('transactions').insert(transaction.toMap());
+        // Record transaction
+        final transactionId = const Uuid().v4();
+        final transactionModel = TransactionModel(
+            id: transactionId,
+            productId: product.id,
+            quantityChange: quantityChange,
+            newStockQuantity: newStockQuantity,
+            timestamp: DateTime.now(),
+            userId: currentUser.uid,
+            type: type,
+            notes: notes,
+            warehouseId: warehouseId,
+        );
 
-      await supabase.from('products').update(stockUpdate).eq('id', product.id);
+        final transactionRef = _firestore.collection('transactions').doc(transactionId);
+        transaction.set(transactionRef, transactionModel.toMap());
+      });
 
       debugPrint(
           'Stok işlemi başarılı: ${type.name}, Miktar: $quantityChange, Depo: $warehouseId');
